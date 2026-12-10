@@ -1,0 +1,31 @@
+<idea-plugin>
+    <id>dev.calixto.pluginprofiles</id>
+    <name>Profiles Switcher</name>
+    <vendor>Calixto</vendor>
+    <description><![CDATA[
+        Group installed IDE extensions into named profiles (up to 5) and switch between them.
+        Switching enables the profile's extensions plus their required dependencies, disables the other
+        managed ones, and offers an IDE restart. Configure under Settings | Tools | Plugin Profiles.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="dev.calixto.pluginprofiles.state.ProfilesService"/>
+        <applicationConfigurable parentId="tools"
+                                 instance="dev.calixto.pluginprofiles.ui.ProfilesConfigurable"
+                                 id="dev.calixto.pluginprofiles.settings"
+                                 displayName="Plugin Profiles"/>
+        <notificationGroup id="Plugin Profiles" displayType="BALLOON"/>
+        <postStartupActivity implementation="dev.calixto.pluginprofiles.ui.PendingSwitchStartupActivity"/>
+    </extensions>
+
+    <actions>
+        <action id="dev.calixto.pluginprofiles.SwitchProfile"
+                class="dev.calixto.pluginprofiles.ui.SwitchProfileAction"
+                text="Switch Plugin Profile…"
+                description="Alterna entre profiles de plugins">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>

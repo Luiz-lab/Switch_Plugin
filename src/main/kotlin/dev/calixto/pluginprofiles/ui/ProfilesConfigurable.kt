@@ -1,0 +1,228 @@
+package dev.calixto.pluginprofiles.ui
+
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.ui.InputValidatorEx
+import com.intellij.openapi.ui.Messages
+import com.intellij.ui.CollectionListModel
+import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.ScrollPaneFactory
+import com.intellij.ui.SearchTextField
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBList
+import com.intellij.util.ui.JBUI
+import dev.calixto.pluginprofiles.domain.MAX_PROFILES
+import dev.calixto.pluginprofiles.domain.Outcome
+import dev.calixto.pluginprofiles.domain.PluginNode
+import dev.calixto.pluginprofiles.domain.Profile
+import dev.calixto.pluginprofiles.domain.ProfileRules
+import dev.calixto.pluginprofiles.state.ProfilesService
+import java.awt.BorderLayout
+import java.awt.Component
+import java.awt.FlowLayout
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.util.UUID
+import javax.swing.DefaultListCellRenderer
+import javax.swing.JButton
+import javax.swing.JCheckBox
+import javax.swing.JComponent
+import javax.swing.JList
+import javax.swing.JPanel
+import javax.swing.ListCellRenderer
+import javax.swing.ListSelectionModel
+import javax.swing.event.DocumentEvent
+
+class ProfilesConfigurable : Configurable {
+
+    private val service get() = ApplicationManager.getApplication().getService(ProfilesService::class.java)
+
+    private var working: MutableList<Profile> = mutableListOf()
+    private var plugins: List<PluginNode> = emptyList()
+
+    private val profileModel = CollectionListModel<Profile>()
+    private val profileList = JBList(profileModel)
+    private val pluginModel = CollectionListModel<PluginNode>()
+    private val pluginList = JBList(pluginModel)
+    private val search = SearchTextField()
+    private val addButton = JButton("Add")
+    private val renameButton = JButton("Rename")
+    private val deleteButton = JButton("Delete")
+    private var root: JPanel? = null
+
+    override fun getDisplayName(): String = "Plugin Profiles"
+
+    override fun createComponent(): JComponent {
+        profileList.selectionMode = ListSelectionModel.SINGLE_SELECTION
+        profileList.cellRenderer = object : DefaultListCellRenderer() {
+            override fun getListCellRendererComponent(
+                list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean,
+            ): Component {
+                val p = value as Profile
+                val active = service.activeProfileId == p.id
+                return super.getListCellRendererComponent(list, p.name + if (active) "  (ativo)" else "", index, isSelected, cellHasFocus)
+            }
+        }
+        profileList.addListSelectionListener { if (!it.valueIsAdjusting) { refreshPlugins(); updateButtons() } }
+
+        pluginList.cellRenderer = PluginRenderer()
+        pluginList.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                val i = pluginList.locationToIndex(e.point)
+                if (i >= 0 && pluginList.getCellBounds(i, i)?.contains(e.point) == true) toggle(i)
+            }
+        })
+        pluginList.addKeyListener(object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                if (e.keyCode == KeyEvent.VK_SPACE) pluginList.selectedIndices.forEach { toggle(it) }
+            }
+        })
+        search.addDocumentListener(object : DocumentAdapter() {
+            override fun textChanged(e: DocumentEvent) = refreshPlugins()
+        })
+
+        addButton.addActionListener { onAdd() }
+        renameButton.addActionListener { onRename() }
+        deleteButton.addActionListener { onDelete() }
+
+        val buttons = JPanel(FlowLayout(FlowLayout.LEFT, 4, 4)).apply { add(addButton); add(renameButton); add(deleteButton) }
+        val left = JPanel(BorderLayout()).apply {
+            add(JBLabel("Profiles (máx. $MAX_PROFILES)"), BorderLayout.NORTH)
+            add(ScrollPaneFactory.createScrollPane(profileList), BorderLayout.CENTER)
+            add(buttons, BorderLayout.SOUTH)
+            preferredSize = JBUI.size(260, 300)
+        }
+        val right = JPanel(BorderLayout()).apply {
+            add(search, BorderLayout.NORTH)
+            add(ScrollPaneFactory.createScrollPane(pluginList), BorderLayout.CENTER)
+            add(
+                JBLabel("Plugins essenciais e este próprio plugin não podem ser alternados."),
+                BorderLayout.SOUTH,
+            )
+        }
+        root = JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+            add(left, BorderLayout.WEST)
+            add(right, BorderLayout.CENTER)
+        }
+        reset()
+        return root!!
+    }
+
+    private fun selected(): Profile? = profileList.selectedValue
+
+    private fun updateButtons() {
+        val can = ProfileRules.canAdd(working.size)
+        addButton.isEnabled = can
+        addButton.toolTipText = if (can) null else ProfileRules.LIMIT_MESSAGE
+        renameButton.isEnabled = selected() != null
+        deleteButton.isEnabled = selected() != null
+    }
+
+    private fun validator(excludeId: String?) = object : InputValidatorEx {
+        override fun getErrorText(inputString: String): String? = ProfileRules.validateName(inputString, working, excludeId)
+        override fun checkInput(inputString: String): Boolean = getErrorText(inputString) == null
+        override fun canClose(inputString: String): Boolean = checkInput(inputString)
+    }
+
+    private fun onAdd() {
+        val name = Messages.showInputDialog(
+            root!!, "Nome do profile:", "Novo Profile", null, "", validator(null),
+        ) ?: return
+        when (val r = ProfileRules.add(working, UUID.randomUUID().toString(), name)) {
+            is Outcome.Failure -> Messages.showErrorDialog(root!!, r.message, "Plugin Profiles")
+            is Outcome.Ok -> {
+                working = r.value.toMutableList()
+                reloadProfiles(working.last().id)
+            }
+        }
+    }
+
+    private fun onRename() {
+        val p = selected() ?: return
+        val name = Messages.showInputDialog(
+            root!!, "Novo nome:", "Renomear Profile", null, p.name, validator(p.id),
+        ) ?: return
+        when (val r = ProfileRules.rename(working, p.id, name)) {
+            is Outcome.Failure -> Messages.showErrorDialog(root!!, r.message, "Plugin Profiles")
+            is Outcome.Ok -> {
+                working = r.value.toMutableList()
+                reloadProfiles(p.id)
+            }
+        }
+    }
+
+    private fun onDelete() {
+        val p = selected() ?: return
+        if (Messages.showYesNoDialog(root!!, "Excluir o profile '${p.name}'?", "Excluir Profile", Messages.getQuestionIcon()) != Messages.YES) return
+        working = ProfileRules.delete(working, p.id).toMutableList()
+        reloadProfiles(null)
+    }
+
+    private fun reloadProfiles(selectId: String?) {
+        profileModel.replaceAll(working)
+        val idx = working.indexOfFirst { it.id == selectId }.takeIf { it >= 0 } ?: if (working.isNotEmpty()) 0 else -1
+        if (idx >= 0) profileList.selectedIndex = idx else profileList.clearSelection()
+        refreshPlugins()
+        updateButtons()
+    }
+
+    private fun refreshPlugins() {
+        val q = search.text.trim().lowercase()
+        val list = plugins.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
+        pluginModel.replaceAll(list)
+        pluginList.isEnabled = selected() != null
+    }
+
+    private fun toggle(index: Int) {
+        val p = selected() ?: return
+        val node = pluginModel.getElementAt(index)
+        if (node.untouchable) return
+        val ids = p.pluginIds.toMutableSet()
+        if (!ids.add(node.id)) ids.remove(node.id)
+        val updated = p.copy(pluginIds = ids)
+        working = working.map { if (it.id == p.id) updated else it }.toMutableList()
+        // atualiza só o elemento da lista de profiles, preservando a seleção
+        val pi = profileModel.items.indexOfFirst { it.id == p.id }
+        profileModel.setElementAt(updated, pi)
+        pluginList.repaint()
+    }
+
+    private inner class PluginRenderer : ListCellRenderer<PluginNode> {
+        private val box = JCheckBox().apply { isOpaque = true }
+        override fun getListCellRendererComponent(
+            list: JList<out PluginNode>, value: PluginNode, index: Int, isSelected: Boolean, cellHasFocus: Boolean,
+        ): Component {
+            val checked = selected()?.pluginIds?.contains(value.id) == true
+            val tags = buildList {
+                if (value.bundled) add("bundled")
+                if (value.essential) add("essencial")
+                if (value.isSelf) add("este plugin")
+                if (value.implementationDetail) add("interno")
+            }
+            box.text = "${value.name}  [${value.id}]" + if (tags.isEmpty()) "" else "  (${tags.joinToString(", ")})"
+            box.isSelected = checked
+            box.isEnabled = !value.untouchable
+            box.background = if (isSelected) list.selectionBackground else list.background
+            box.foreground = if (isSelected) list.selectionForeground else list.foreground
+            return box
+        }
+    }
+
+    override fun isModified(): Boolean = working != service.profiles()
+
+    override fun apply() {
+        service.replaceAll(working)
+    }
+
+    override fun reset() {
+        working = service.profiles().toMutableList()
+        plugins = service.gateway.snapshot().nodes.values.sortedBy { it.name.lowercase() }
+        reloadProfiles(selected()?.id)
+    }
+
+    override fun disposeUIResources() {
+        root = null
+    }
+}
