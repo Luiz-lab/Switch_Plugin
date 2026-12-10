@@ -2,6 +2,8 @@ package dev.calixto.pluginprofiles.ui
 
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAware
@@ -32,16 +34,21 @@ class SwitchProfileAction : AnAction(), DumbAware {
             }
             return
         }
-        JBPopupFactory.getInstance()
-            .createPopupChooserBuilder(profiles)
-            .setTitle("Switch Plugin Profile")
-            .setRenderer(object : com.intellij.ui.SimpleListCellRenderer<Profile>() {
-                override fun customize(list: javax.swing.JList<out Profile>, value: Profile, index: Int, selected: Boolean, hasFocus: Boolean) {
-                    text = value.name + if (value.id == service.activeProfileId) "  (ativo)" else ""
-                }
+        val group = DefaultActionGroup()
+        for (profile in profiles) {
+            val label = profile.name + if (profile.id == service.activeProfileId) "  (ativo)" else ""
+            group.add(object : DumbAwareAction(label) {
+                override fun actionPerformed(ev: AnActionEvent) = preview(e, service, profile)
             })
-            .setItemChosenCallback { chosen -> preview(e, service, chosen) }
-            .createPopup()
+        }
+        group.addSeparator()
+        group.add(object : DumbAwareAction("Gerenciar profiles…") {
+            override fun actionPerformed(ev: AnActionEvent) {
+                ShowSettingsUtil.getInstance().showSettingsDialog(e.project, ProfilesConfigurable::class.java)
+            }
+        })
+        JBPopupFactory.getInstance()
+            .createActionGroupPopup("Switch Plugin Profile", group, e.dataContext, JBPopupFactory.ActionSelectionAid.NUMBERING, true)
             .showInBestPositionFor(e.dataContext)
     }
 
@@ -52,9 +59,14 @@ class SwitchProfileAction : AnAction(), DumbAware {
         val dialog = PreviewDialog(e.project, target, plan, names)
         if (!dialog.showAndGet()) return
         if (plan.isNoOp) return
-        val ok = service.applySwitch(target, plan)
-        if (!ok) {
-            Messages.showErrorDialog(e.project, "Falha ao aplicar o profile. As alterações foram revertidas quando possível.", "Plugin Profiles")
+        val result = service.applySwitch(target, plan)
+        if (!result.ok) {
+            val detail = if (result.failedIds.isEmpty()) "" else "\nPlugins com falha: " + result.failedIds.joinToString { names(it) }
+            Messages.showErrorDialog(
+                e.project,
+                "Falha ao aplicar o profile. As alterações foram revertidas quando possível.$detail\nVeja idea.log para detalhes.",
+                "Plugin Profiles",
+            )
             return
         }
         RestartPrompt.ask(e.project, "Profile '${target.name}' aplicado.")

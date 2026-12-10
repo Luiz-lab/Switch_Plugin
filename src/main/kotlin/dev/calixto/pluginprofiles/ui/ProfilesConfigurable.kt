@@ -45,11 +45,21 @@ class ProfilesConfigurable : Configurable {
     private val profileModel = CollectionListModel<Profile>()
     private val profileList = JBList(profileModel)
     private val pluginModel = CollectionListModel<PluginNode>()
-    private val pluginList = JBList(pluginModel)
+    private val pluginList = object : JBList<PluginNode>(pluginModel) {
+        // sempre acompanha a largura do viewport: sem scroll horizontal, linhas longas são truncadas com "..."
+        override fun getScrollableTracksViewportWidth(): Boolean = true
+
+        override fun getToolTipText(event: MouseEvent): String? {
+            val i = locationToIndex(event.point)
+            if (i < 0 || getCellBounds(i, i)?.contains(event.point) != true) return null
+            val n = model.getElementAt(i)
+            return "${n.name} [${n.id}]"
+        }
+    }
     private val search = SearchTextField()
-    private val addButton = JButton("Add")
-    private val renameButton = JButton("Rename")
-    private val deleteButton = JButton("Delete")
+    private val addButton = JButton("Adicionar")
+    private val renameButton = JButton("Renomear")
+    private val deleteButton = JButton("Excluir")
     private var root: JPanel? = null
 
     override fun getDisplayName(): String = "Plugin Profiles"
@@ -65,9 +75,17 @@ class ProfilesConfigurable : Configurable {
                 return super.getListCellRendererComponent(list, p.name + if (active) "  (ativo)" else "", index, isSelected, cellHasFocus)
             }
         }
+        profileList.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2 && profileList.locationToIndex(e.point) >= 0 &&
+                    profileList.getCellBounds(profileList.locationToIndex(e.point), profileList.locationToIndex(e.point))?.contains(e.point) == true
+                ) onRename()
+            }
+        })
         profileList.addListSelectionListener { if (!it.valueIsAdjusting) { refreshPlugins(); updateButtons() } }
 
         pluginList.cellRenderer = PluginRenderer()
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(pluginList)
         pluginList.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 val i = pluginList.locationToIndex(e.point)
@@ -90,17 +108,25 @@ class ProfilesConfigurable : Configurable {
         val buttons = JPanel(FlowLayout(FlowLayout.LEFT, 4, 4)).apply { add(addButton); add(renameButton); add(deleteButton) }
         val left = JPanel(BorderLayout()).apply {
             add(JBLabel("Profiles (máx. $MAX_PROFILES)"), BorderLayout.NORTH)
-            add(ScrollPaneFactory.createScrollPane(profileList), BorderLayout.CENTER)
+            add(
+                ScrollPaneFactory.createScrollPane(profileList, true).apply {
+                    horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+                },
+                BorderLayout.CENTER,
+            )
             add(buttons, BorderLayout.SOUTH)
-            preferredSize = JBUI.size(260, 300)
+            preferredSize = JBUI.size(200, 300)
         }
         val right = JPanel(BorderLayout()).apply {
             add(search, BorderLayout.NORTH)
-            add(ScrollPaneFactory.createScrollPane(pluginList), BorderLayout.CENTER)
             add(
-                JBLabel("Plugins essenciais e este próprio plugin não podem ser alternados."),
-                BorderLayout.SOUTH,
+                ScrollPaneFactory.createScrollPane(pluginList, true).apply {
+                    horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+                    preferredSize = JBUI.size(400, 300)
+                },
+                BorderLayout.CENTER,
             )
+            add(JBLabel("Essenciais e este plugin não podem ser alternados."), BorderLayout.SOUTH)
         }
         root = JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
             add(left, BorderLayout.WEST)
