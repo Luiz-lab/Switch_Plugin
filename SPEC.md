@@ -39,3 +39,4 @@ mais limpa (apenas os plugins do profile ativos). A escolha deve persistir.
 - D2+: grafo reverso — se plugin ativo (gerenciado ou não) depende de algo a desabilitar, mantém/bloqueia com aviso na prévia.
   Estado pending/anterior persistido para recuperação.
 - MVP: D1, D2, Settings + ação "Switch Plugin Profile…" + prévia. Cortados: widget, import/export, vínculo por projeto.
+- Nomes de profile livres, definidos pelo usuário (os nomes citados são só exemplos; nada pré-criado). **Limite: 5 profiles.**
