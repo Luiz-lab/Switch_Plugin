@@ -9,3 +9,4 @@
 - 17 testes OK; buildPlugin OK; verifyPlugin "Compatible, 16 internal API usages" (IU-262.13037.15); secret-scan limpo.
 - Abertos (baixa severidade): enable/disable não atômicos; I/O no EDT; fluxo não testado em IDE real.
 ## Aceite Root: merge em main (local, sem push).
+## Teste real 1 (IDE 2026.2): troca falhou (retorno do PluginEnabler mal interpretado), layout cortado, rename pouco visível → fix ade3ce7 → Verifier PASS (24 testes, 20 internal API) → merge
