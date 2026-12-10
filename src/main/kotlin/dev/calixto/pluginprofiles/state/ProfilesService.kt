@@ -1,6 +1,7 @@
 package dev.calixto.pluginprofiles.state
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
@@ -13,6 +14,11 @@ import dev.calixto.pluginprofiles.domain.SwitchPlan
 import dev.calixto.pluginprofiles.platform.IdePluginStateGateway
 import dev.calixto.pluginprofiles.platform.PluginStateGateway
 import java.util.UUID
+
+private val LOG = logger<ProfilesService>()
+
+/** Resultado de [ProfilesService.applySwitch]; [failedIds] são os plugins cujo estado real não ficou como esperado. */
+data class SwitchResult(val ok: Boolean, val failedIds: Set<String> = emptySet())
 
 @Service(Service.Level.APP)
 @State(name = "PluginProfiles", storages = [Storage("pluginProfiles.xml")])
@@ -109,7 +115,8 @@ class ProfilesService : PersistentStateComponent<ProfilesService.StateBean> {
      * Aplica o plano via gateway. Registra pendingSwitch antes; limpa só após sucesso.
      * Em falha, tenta reverter imediatamente; se não conseguir, o pending permanece para oferta de rollback no próximo start.
      */
-    fun applySwitch(target: Profile, plan: SwitchPlan): Boolean {
+    fun applySwitch(target: Profile, plan: SwitchPlan): SwitchResult {
+        LOG.info("Applying profile '${target.name}': toEnable=${plan.toEnable}, toDisable=${plan.toDisable}")
         val previouslyEnabled = gateway.snapshot().nodes.values.filter { it.enabled }.map { it.id }
         bean.pendingSwitch = PendingBean().also {
             it.targetProfileId = target.id
@@ -119,21 +126,32 @@ class ProfilesService : PersistentStateComponent<ProfilesService.StateBean> {
             it.toDisable = plan.toDisable.toMutableList()
         }
         saveNow()
-        val ok = gateway.enable(plan.toEnable) && gateway.disable(plan.toDisable)
+        val enabledOk = gateway.enable(plan.toEnable)
+        val disabledOk = gateway.disable(plan.toDisable)
+        val ok = enabledOk && disabledOk
+        var failed = emptySet<String>()
         if (ok) {
             bean.pendingSwitch = null
             bean.activeProfileId = target.id
         } else {
+            val state = gateway.snapshot().nodes
+            failed = plan.toEnable.filter { state[it]?.enabled != true }.toSet() +
+                plan.toDisable.filter { state[it]?.enabled == true }.toSet()
+            LOG.warn("Switch to '${target.name}' failed (enable ok=$enabledOk, disable ok=$disabledOk); failed ids=$failed. Rolling back.")
             rollback()
         }
         saveNow()
-        return ok
+        return SwitchResult(ok, failed)
     }
 
     /** Desfaz o pendingSwitch: reabilita o que foi desabilitado e desabilita o que foi habilitado. */
     fun rollback(): Boolean {
         val p = bean.pendingSwitch ?: return true
-        val ok = gateway.enable(p.toDisable.toSet()) && gateway.disable(p.toEnable.toSet())
+        LOG.info("Rolling back: re-enable=${p.toDisable}, re-disable=${p.toEnable}")
+        val reEnabled = gateway.enable(p.toDisable.toSet())
+        val reDisabled = gateway.disable(p.toEnable.toSet())
+        val ok = reEnabled && reDisabled
+        if (!ok) LOG.warn("Rollback failed; pendingSwitch kept for target=${p.targetProfileId}")
         if (ok) {
             bean.activeProfileId = p.previousActiveProfileId
             bean.pendingSwitch = null
