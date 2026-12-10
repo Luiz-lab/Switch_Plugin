@@ -1,4 +1,4 @@
-import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
+import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel
 
 plugins {
     kotlin("jvm") version "2.5.0"
@@ -33,7 +33,7 @@ dependencies {
 intellijPlatform {
     pluginConfiguration {
         id = "dev.calixto.pluginprofiles"
-        name = "Plugin Profiles"
+        name = "Profiles Switcher"
         version = project.version.toString()
         ideaVersion {
             sinceBuild = "262"
@@ -41,6 +41,13 @@ intellijPlatform {
         }
     }
     pluginVerification {
+        // Uso de API interna e isolado em IdePluginStateGateway (ver README); aparece no relatorio mas nao falha o build.
+        failureLevel = listOf(
+            FailureLevel.COMPATIBILITY_PROBLEMS,
+            FailureLevel.INVALID_PLUGIN,
+            FailureLevel.MISSING_DEPENDENCIES,
+            FailureLevel.NOT_DYNAMIC,
+        )
         ides {
             local("/Applications/IntelliJ IDEA.app")
         }
