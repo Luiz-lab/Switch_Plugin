@@ -20,7 +20,18 @@ class PendingSwitchStartupActivity : ProjectActivity {
                 "Uma troca de profile não foi concluída. Deseja reverter para o estado anterior?",
                 NotificationType.WARNING,
             )
-        n.addAction(NotificationAction.createSimpleExpiring("Reverter (requer reinício)") { service.rollback() })
+        n.addAction(NotificationAction.createSimpleExpiring("Reverter (requer reinício)") {
+            if (service.rollback()) {
+                RestartPrompt.ask(project, "Troca de profile revertida.")
+            } else {
+                NotificationGroupManager.getInstance().getNotificationGroup("Plugin Profiles")
+                    .createNotification(
+                        "Plugin Profiles",
+                        "Falha ao reverter a troca de profile. Verifique manualmente em Settings > Plugins.",
+                        NotificationType.ERROR,
+                    ).notify(project)
+            }
+        })
         n.addAction(NotificationAction.createSimpleExpiring("Ignorar") { })
         n.notify(project)
     }

@@ -8,6 +8,7 @@
 //   - IdeaPluginDescriptorImpl.getPluginAliases()        (@ApiStatus.Internal; resolve aliases de módulo)
 //   - PluginEnabler.getInstance() / enable / disable     (@ApiStatus.Internal)
 //   - ApplicationInfoEx.getEssentialPluginIds()          (@ApiStatus.Internal)
+//   - ApplicationEx.isRestartCapable()                   (ApplicationEx; reinício programático)
 // O restante do plugin depende apenas da interface PluginStateGateway. O JetBrains Plugin Verifier
 // reportará estes usos como "internal API usages" (aviso, não erro de compatibilidade); se a
 // JetBrains passar a bloqueá-los no Marketplace, apenas este arquivo precisa ser substituído.
@@ -21,6 +22,8 @@ import com.intellij.ide.plugins.IdeaPluginDescriptor
 import com.intellij.ide.plugins.IdeaPluginDescriptorImpl
 import com.intellij.ide.plugins.PluginEnabler
 import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ex.ApplicationEx
 import com.intellij.openapi.application.ex.ApplicationInfoEx
 import com.intellij.openapi.extensions.PluginId
 import dev.calixto.pluginprofiles.domain.PluginGraph
@@ -81,6 +84,11 @@ class IdePluginStateGateway : PluginStateGateway {
     override fun enable(ids: Set<String>): Boolean = apply(ids) { PluginEnabler.getInstance().enable(it) }
 
     override fun disable(ids: Set<String>): Boolean = apply(ids) { PluginEnabler.getInstance().disable(it) }
+
+    override fun isRestartCapable(): Boolean =
+        (ApplicationManager.getApplication() as? ApplicationEx)?.isRestartCapable == true
+
+    override fun restart() = ApplicationManager.getApplication().restart()
 
     private fun apply(ids: Set<String>, op: (List<IdeaPluginDescriptor>) -> Boolean): Boolean {
         if (ids.isEmpty()) return true

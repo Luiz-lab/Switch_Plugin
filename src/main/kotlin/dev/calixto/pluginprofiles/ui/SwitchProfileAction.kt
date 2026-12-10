@@ -1,11 +1,8 @@
 package dev.calixto.pluginprofiles.ui
 
-import com.intellij.notification.NotificationGroupManager
-import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.ex.ApplicationEx
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.ui.DialogWrapper
@@ -60,24 +57,7 @@ class SwitchProfileAction : AnAction(), DumbAware {
             Messages.showErrorDialog(e.project, "Falha ao aplicar o profile. As alterações foram revertidas quando possível.", "Plugin Profiles")
             return
         }
-        askRestart(e, target)
-    }
-
-    private fun askRestart(e: AnActionEvent, target: Profile) {
-        val app = ApplicationManager.getApplication()
-        val capable = (app as? ApplicationEx)?.isRestartCapable == true
-        if (!capable) {
-            Messages.showInfoMessage(e.project, "Profile '${target.name}' aplicado. Reinicie a IDE manualmente para concluir.", "Plugin Profiles")
-            return
-        }
-        val choice = Messages.showDialog(
-            e.project, "Profile '${target.name}' aplicado. É necessário reiniciar a IDE.", "Plugin Profiles",
-            arrayOf("Restart now", "Later"), 0, Messages.getQuestionIcon(),
-        )
-        if (choice == 0) app.restart()
-        else NotificationGroupManager.getInstance().getNotificationGroup("Plugin Profiles")
-            .createNotification("Reinicie a IDE para concluir a troca para '${target.name}'.", NotificationType.INFORMATION)
-            .notify(e.project)
+        RestartPrompt.ask(e.project, "Profile '${target.name}' aplicado.")
     }
 
     private class PreviewDialog(

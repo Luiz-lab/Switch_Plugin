@@ -12,4 +12,10 @@ interface PluginStateGateway {
 
     /** Desabilita os plugins. Retorna true se aplicado com sucesso. */
     fun disable(ids: Set<String>): Boolean
+
+    /** Se a IDE atual suporta reinício programático. */
+    fun isRestartCapable(): Boolean
+
+    /** Reinicia a IDE (só chamar se [isRestartCapable]). */
+    fun restart()
 }
