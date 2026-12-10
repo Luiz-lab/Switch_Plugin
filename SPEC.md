@@ -26,3 +26,16 @@ mais limpa (apenas os plugins do profile ativos). A escolha deve persistir.
 - D5 Import/export de profiles em JSON (fase 2).
 - Stack: Kotlin, IntelliJ Platform Gradle Plugin 2.x, JDK 21, sinceBuild 251, sem untilBuild.
   Testes unitários na lógica pura de diff (ProfileResolver) + BasePlatformTestCase para o state; validação manual via runIde.
+
+## Revisão final (após Codex ARCH-PLUGPROF-1 + decisões do usuário, 2026-12-10)
+- Stack: Kotlin, IntelliJ Platform Gradle Plugin 2.x, **JDK 25**, **sinceBuild 262**, sem untilBuild.
+- Distribuição: **JetBrains Marketplace** → `verifyPlugin` obrigatório; uso de API interna documentado e isolado.
+- APIs: inventário `PluginManagerCore.getPlugins()` (internal); essenciais `ApplicationInfoEx.getInstanceEx().essentialPluginIds`;
+  deps via `IdeaPluginDescriptor.getDependencies()` (só !isOptional), dependência não resolvida = bloqueia;
+  enable/disable `PluginEnabler.getInstance()` (internal) atrás de interface `PluginStateGateway`; restart `ApplicationManager.getApplication().restart()`
+  se `isRestartCapable`. Sem chamadas diretas a DynamicPlugins.
+- Bundled: **permitidos os não essenciais** (nem implementationDetail, nem requeridos por essenciais, nem com dependentes ativos).
+  Intocáveis: essenciais, o próprio plugin, implementationDetail.
+- D2+: grafo reverso — se plugin ativo (gerenciado ou não) depende de algo a desabilitar, mantém/bloqueia com aviso na prévia.
+  Estado pending/anterior persistido para recuperação.
+- MVP: D1, D2, Settings + ação "Switch Plugin Profile…" + prévia. Cortados: widget, import/export, vínculo por projeto.
