@@ -10,3 +10,4 @@
 - Abertos (baixa severidade): enable/disable não atômicos; I/O no EDT; fluxo não testado em IDE real.
 ## Aceite Root: merge em main (local, sem push).
 ## Teste real 1 (IDE 2026.2): troca falhou (retorno do PluginEnabler mal interpretado), layout cortado, rename pouco visível → fix ade3ce7 → Verifier PASS (24 testes, 20 internal API) → merge
+## Marketplace readiness: Verifier PASS (25 testes; IU-262 e IU-263 Compatible, 20 internal API) → merge. Pendente: vendor url/email (TODO em plugin.xml), repo GitHub, certificado de assinatura, envio manual, YouTrack.
