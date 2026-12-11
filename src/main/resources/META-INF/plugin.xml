@@ -1,8 +1,8 @@
 <idea-plugin>
     <id>dev.calixto.pluginprofiles</id>
     <name>Profiles Switcher</name>
-    <!-- TODO(Root): add url="https://..." and email="..." to <vendor> once the vendor website/email are known (Marketplace requires a way to contact the vendor). -->
-    <vendor>Luiz Calixto</vendor>
+    <!-- TODO: add email="..." to <vendor> (Marketplace guideline 1.3 requires a working contact email). -->
+    <vendor url="https://github.com/Luiz-lab/Switch_Plugin">Luiz Calixto</vendor>
     <resource-bundle>messages.ProfilesBundle</resource-bundle>
     <description><![CDATA[
         <p>Group your installed IDE plugins into named <b>profiles</b> and switch between them to keep the IDE lean.
@@ -36,7 +36,7 @@
         (<code>PluginManagerCore</code>, <code>PluginEnabler</code>, <code>ApplicationInfoEx</code>, <code>IdeaPluginDescriptorImpl</code>),
         all isolated in a single file behind an interface, so they can be replaced quickly if a public API appears.</p>
 
-        <p>Source code and license (MIT): see the project repository.</p>
+        <p>Source code and license (MIT): <a href="https://github.com/Luiz-lab/Switch_Plugin">github.com/Luiz-lab/Switch_Plugin</a></p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
