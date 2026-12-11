@@ -86,3 +86,8 @@ intellijPlatform {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Verifies the zip produced by signPlugin; ordering only, so verifying alone does not re-sign (no key needed).
+tasks.verifyPluginSignature {
+    mustRunAfter(tasks.signPlugin)
+}
