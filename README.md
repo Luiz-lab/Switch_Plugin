@@ -1,54 +1,94 @@
-# Plugin Profiles (Profiles Switcher)
+# Profiles Switcher (Plugin Profiles)
 
-Plugin para IntelliJ IDEA que agrupa plugins instalados em **profiles nomeados** e permite alternar entre eles.
-Os nomes são totalmente definidos pelo usuário (nada vem pré-cadastrado) e há um limite de **5 profiles**.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## O que faz
+An IntelliJ Platform plugin (id `dev.calixto.pluginprofiles`) that groups your installed plugins into **named profiles**
+and lets you switch between them, so the IDE only runs what you need for the task at hand.
+Profile names are entirely user-defined (nothing is pre-registered) and there is a limit of **5 profiles**.
 
-- **Settings | Tools | Plugin Profiles**: criar, renomear e excluir profiles; marcar os plugins de cada profile
-  (lista pesquisável com nome, id e indicação de bundled; plugins essenciais e este próprio plugin ficam desabilitados).
-  Nomes: sem espaços nas pontas, não vazios, únicos (sem diferenciar maiúsculas) e com até 40 caracteres.
-- **Tools | Switch Plugin Profile…**: escolhe o profile, mostra uma prévia (habilitar / desabilitar / mantidos por
-  dependência / bloqueios) e, ao confirmar, aplica e oferece reiniciar a IDE (*Restart now* / *Later*).
-- **Escopo gerenciado** = união dos plugins de todos os profiles. Plugins fora de qualquer profile nunca são tocados.
-- Habilitar = plugins do profile + dependências obrigatórias transitivas. Desabilitar = gerenciados − habilitados.
-  Nunca são tocados: plugins essenciais, este plugin e plugins marcados como *implementation detail*. Plugins bundled
-  não essenciais podem ser desabilitados, exceto se algum plugin que permanece ativo depender deles (grafo reverso).
-  Dependência obrigatória não instalada **bloqueia** a troca.
-- Estado persistido em `pluginProfiles.xml` (profiles, profile ativo e uma troca pendente). Se uma troca ficar
-  incompleta, na próxima abertura uma notificação oferece reverter.
+## Features
 
-A habilitação/desabilitação é **global da IDE** (`disabled_plugins.txt`), não por projeto.
+- **Settings | Tools | Plugin Profiles**: create, rename and delete profiles; tick the plugins of each profile
+  (searchable list with name, id and bundled/essential tags; essential plugins and this plugin are disabled for selection).
+  Names must be non-empty, unique (case-insensitive) and at most 40 characters.
+- **Tools | Switch Plugin Profile...**: pick a profile, review a preview (to enable / to disable / kept because of
+  dependencies / blocked) and, on confirmation, apply it and optionally restart the IDE.
+- **Managed scope** = union of all profiles' plugins. Plugins outside every profile are never touched.
+- Enable = profile plugins + transitive required dependencies. Disable = managed minus enabled. Never touched: essential
+  plugins, this plugin and plugins flagged as implementation detail. A bundled plugin is kept if an active plugin depends
+  on it. A required dependency that is not installed **blocks** the switch.
+- State is stored in `pluginProfiles.xml`. If a switch is interrupted, the next start offers to revert it.
+- English and Brazilian Portuguese UI (resource bundle `messages/ProfilesBundle*.properties`).
 
-## Build e instalação a partir do disco
+Enabling/disabling plugins is **global to the IDE** (`disabled_plugins.txt`), not per project. A restart is required.
 
-Requisitos: JDK 25 e IntelliJ IDEA 2026.2 instalado em `/Applications/IntelliJ IDEA.app` (usado como plataforma alvo
-local; ajuste o caminho em `build.gradle.kts` se necessário).
+## Install
+
+From JetBrains Marketplace (once published), or from disk: **Settings | Plugins | gear | Install Plugin from Disk...**,
+choose `build/distributions/plugin-profiles-<version>.zip` and restart the IDE.
+
+## Build
+
+Requirements: JDK 25. Target platform IntelliJ IDEA 2026.2 (sinceBuild 262, no untilBuild).
 
 ```
-./gradlew test            # testes unitários (domínio puro)
-./gradlew buildPlugin     # gera build/distributions/plugin-profiles-<versão>.zip
-./gradlew verifyPlugin    # Plugin Verifier contra a IDE local
-./gradlew runIde          # IDE sandbox para teste manual
+./gradlew test            # unit tests (pure domain + service)
+./gradlew buildPlugin     # builds build/distributions/plugin-profiles-<version>.zip
+./gradlew verifyPlugin    # Plugin Verifier: local IDE + recommended IDEs
+./gradlew runIde          # sandbox IDE for manual testing
 ```
 
-Instalar: **Settings | Plugins | ⚙ | Install Plugin from Disk…** e escolher o `.zip`; reiniciar a IDE.
+The platform is taken from a local IDE when `/Applications/IntelliJ IDEA.app` exists; override with
+`-PplatformLocalPath=/path/to/IDE`. If the path does not exist (e.g. CI), IntelliJ IDEA `platformVersion`
+(default `2026.2`, `-PplatformVersion=...`) is downloaded instead.
 
-## Uso de API interna e Marketplace
+## Signing and publishing
 
-Não existe API pública para inventariar todos os plugins instalados nem para habilitar/desabilitar plugins de forma
-persistente. Todo o uso de API interna (`PluginManagerCore`, `PluginEnabler`, `ApplicationInfoEx`,
-`IdeaPluginDescriptorImpl`) está **isolado em um único arquivo**,
-`src/main/kotlin/dev/calixto/pluginprofiles/platform/IdePluginStateGateway.kt`, atrás da interface `PluginStateGateway`.
+Secrets are read from environment variables only; nothing is stored in the repository, and the build works when they are unset.
 
-O `verifyPlugin` reporta esses usos como *Internal API usages* (aviso). Eles não são erro de compatibilidade e o build
-não falha por isso (ver `failureLevel` em `build.gradle.kts`), mas o JetBrains Marketplace pode questionar ou restringir
-plugins com uso de API interna. Se isso ocorrer, somente a implementação do gateway precisa ser substituída.
+| Variable | Purpose |
+| --- | --- |
+| `CERTIFICATE_CHAIN` | Contents of the certificate chain (PEM) for `signPlugin` |
+| `PRIVATE_KEY` | Contents of the private key (PEM) for `signPlugin` |
+| `PRIVATE_KEY_PASSWORD` | Password of the private key |
+| `PUBLISH_TOKEN` | JetBrains Marketplace permanent token for `publishPlugin` |
 
-## Limitações conhecidas
+```
+./gradlew signPlugin       # build/distributions/plugin-profiles-<version>-signed.zip
+./gradlew publishPlugin    # signs (if configured) and uploads to the Marketplace
+```
 
-- Dependências declaradas apenas via módulos de conteúdo (`<dependencies>` de content modules) não aparecem em
-  `IdeaPluginDescriptor.getDependencies()`.
-- A troca sempre pede reinício (o verifier indica que o plugin pode ser habilitado/desabilitado dinamicamente, mas
-  os plugins afetados nem sempre).
-- Sem vínculo por projeto, widget de status bar ou import/export (fora do MVP).
+See the [JetBrains signing guide](https://plugins.jetbrains.com/docs/intellij/plugin-signing.html) to generate the key pair.
+The first upload of a new plugin must be done manually through the Marketplace web UI.
+
+## Internal API usage
+
+There is no public API to list all installed plugins (including disabled ones) with their dependencies, nor to
+enable/disable plugins persistently. All internal API usage (`PluginManagerCore`, `PluginEnabler`, `ApplicationInfoEx`,
+`IdeaPluginDescriptorImpl`) is **isolated in one file**,
+`src/main/kotlin/dev/calixto/pluginprofiles/platform/IdePluginStateGateway.kt`, behind the `PluginStateGateway` interface.
+
+`verifyPlugin` reports these as *Internal API usages* (warning). They are not compatibility errors, so the build does not
+fail on them (see `failureLevel` in `build.gradle.kts`), but Marketplace reviewers may question them; if the platform
+ever offers a public API, only the gateway implementation needs replacing. A draft request for such an API is in
+[docs/youtrack-internal-api-request.md](docs/youtrack-internal-api-request.md).
+
+## Known limitations
+
+- Dependencies declared only through content modules do not appear in `IdeaPluginDescriptor.getDependencies()`.
+- A switch always asks for a restart.
+- No per-project binding, status bar widget or import/export (out of MVP scope).
+
+## License
+
+[MIT](LICENSE) - Copyright (c) 2026 Luiz Calixto.
+
+---
+
+## Resumo em portugues
+
+Plugin que agrupa plugins instalados em ate 5 **profiles** nomeados e alterna entre eles
+(**Settings | Tools | Plugin Profiles** e **Tools | Switch Plugin Profile...**). Mostra uma previa antes de aplicar,
+respeita dependencias, nunca toca em plugins essenciais nem em si mesmo, e exige reiniciar a IDE.
+A interface esta disponivel em ingles e portugues (Brasil). Build: `./gradlew test buildPlugin verifyPlugin`.
+Licenca MIT.
