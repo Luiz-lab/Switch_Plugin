@@ -1,9 +1,12 @@
 package dev.calixto.pluginprofiles.domain
 
-/** Resultado simples para operações que podem falhar com uma mensagem ao usuário. */
+/** Error codes for profile operations. Mapped to user-visible text in the UI layer (see ProfilesBundle). */
+enum class ProfileError { LIMIT_REACHED, BLANK_NAME, NAME_TOO_LONG, DUPLICATE_NAME, NOT_FOUND }
+
+/** Simple result for operations that may fail with a [ProfileError] code. */
 sealed interface Outcome<out T> {
     data class Ok<T>(val value: T) : Outcome<T>
-    data class Failure(val message: String) : Outcome<Nothing>
+    data class Failure(val error: ProfileError) : Outcome<Nothing>
 }
 
 /**
@@ -11,30 +14,28 @@ sealed interface Outcome<out T> {
  * Nomes são livres (definidos pelo usuário); nada é pré-cadastrado.
  */
 object ProfileRules {
-    const val LIMIT_MESSAGE = "Limite de 5 profiles atingido"
-
     fun normalizeName(raw: String): String = raw.trim()
 
-    /** Retorna mensagem de erro ou null se o nome for válido. [excludeId] ignora o próprio profile ao renomear. */
-    fun validateName(raw: String, existing: Collection<Profile>, excludeId: String? = null): String? {
+    /** Returns an error code or null se o nome for válido. [excludeId] skips the profile itself when renaming. */
+    fun validateName(raw: String, existing: Collection<Profile>, excludeId: String? = null): ProfileError? {
         val name = normalizeName(raw)
-        if (name.isEmpty()) return "O nome do profile não pode ser vazio"
-        if (name.length > MAX_NAME_LENGTH) return "O nome do profile deve ter no máximo $MAX_NAME_LENGTH caracteres"
+        if (name.isEmpty()) return ProfileError.BLANK_NAME
+        if (name.length > MAX_NAME_LENGTH) return ProfileError.NAME_TOO_LONG
         val clash = existing.any { it.id != excludeId && it.name.equals(name, ignoreCase = true) }
-        if (clash) return "Já existe um profile com este nome"
+        if (clash) return ProfileError.DUPLICATE_NAME
         return null
     }
 
     fun canAdd(count: Int): Boolean = count < MAX_PROFILES
 
     fun add(profiles: List<Profile>, id: String, rawName: String): Outcome<List<Profile>> {
-        if (!canAdd(profiles.size)) return Outcome.Failure(LIMIT_MESSAGE)
+        if (!canAdd(profiles.size)) return Outcome.Failure(ProfileError.LIMIT_REACHED)
         validateName(rawName, profiles)?.let { return Outcome.Failure(it) }
         return Outcome.Ok(profiles + Profile(id, normalizeName(rawName), emptySet()))
     }
 
     fun rename(profiles: List<Profile>, id: String, rawName: String): Outcome<List<Profile>> {
-        if (profiles.none { it.id == id }) return Outcome.Failure("Profile não encontrado")
+        if (profiles.none { it.id == id }) return Outcome.Failure(ProfileError.NOT_FOUND)
         validateName(rawName, profiles, id)?.let { return Outcome.Failure(it) }
         return Outcome.Ok(profiles.map { if (it.id == id) it.copy(name = normalizeName(rawName)) else it })
     }

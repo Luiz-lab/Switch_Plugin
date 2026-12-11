@@ -16,6 +16,7 @@ import com.intellij.util.ui.JBUI
 import dev.calixto.pluginprofiles.domain.Profile
 import dev.calixto.pluginprofiles.domain.ProfileResolver
 import dev.calixto.pluginprofiles.domain.SwitchPlan
+import dev.calixto.pluginprofiles.i18n.ProfilesBundle
 import dev.calixto.pluginprofiles.state.ProfilesService
 import javax.swing.JComponent
 
@@ -26,8 +27,8 @@ class SwitchProfileAction : AnAction(), DumbAware {
         val profiles = service.profiles()
         if (profiles.isEmpty()) {
             if (Messages.showYesNoDialog(
-                    e.project, "Nenhum profile definido. Abrir as configurações para criar um?",
-                    "Plugin Profiles", Messages.getQuestionIcon(),
+                    e.project, ProfilesBundle.message("switch.no.profiles"),
+                    ProfilesBundle.message("dialog.title"), Messages.getQuestionIcon(),
                 ) == Messages.YES
             ) {
                 ShowSettingsUtil.getInstance().showSettingsDialog(e.project, ProfilesConfigurable::class.java)
@@ -36,19 +37,19 @@ class SwitchProfileAction : AnAction(), DumbAware {
         }
         val group = DefaultActionGroup()
         for (profile in profiles) {
-            val label = profile.name + if (profile.id == service.activeProfileId) "  (ativo)" else ""
+            val label = profile.name + if (profile.id == service.activeProfileId) ProfilesBundle.message("settings.active.suffix") else ""
             group.add(object : DumbAwareAction(label) {
                 override fun actionPerformed(ev: AnActionEvent) = preview(e, service, profile)
             })
         }
         group.addSeparator()
-        group.add(object : DumbAwareAction("Gerenciar profiles…") {
+        group.add(object : DumbAwareAction(ProfilesBundle.message("switch.popup.manage")) {
             override fun actionPerformed(ev: AnActionEvent) {
                 ShowSettingsUtil.getInstance().showSettingsDialog(e.project, ProfilesConfigurable::class.java)
             }
         })
         JBPopupFactory.getInstance()
-            .createActionGroupPopup("Switch Plugin Profile", group, e.dataContext, JBPopupFactory.ActionSelectionAid.NUMBERING, true)
+            .createActionGroupPopup(ProfilesBundle.message("switch.popup.title"), group, e.dataContext, JBPopupFactory.ActionSelectionAid.NUMBERING, true)
             .showInBestPositionFor(e.dataContext)
     }
 
@@ -61,15 +62,15 @@ class SwitchProfileAction : AnAction(), DumbAware {
         if (plan.isNoOp) return
         val result = service.applySwitch(target, plan)
         if (!result.ok) {
-            val detail = if (result.failedIds.isEmpty()) "" else "\nPlugins com falha: " + result.failedIds.joinToString { names(it) }
+            val detail = if (result.failedIds.isEmpty()) "" else "\n" + ProfilesBundle.message("switch.failed.plugins", result.failedIds.joinToString { names(it) })
             Messages.showErrorDialog(
                 e.project,
-                "Falha ao aplicar o profile. As alterações foram revertidas quando possível.$detail\nVeja idea.log para detalhes.",
-                "Plugin Profiles",
+                ProfilesBundle.message("switch.failed") + detail + "\n" + ProfilesBundle.message("switch.failed.log"),
+                ProfilesBundle.message("dialog.title"),
             )
             return
         }
-        RestartPrompt.ask(e.project, "Profile '${target.name}' aplicado.")
+        RestartPrompt.ask(e.project, ProfilesBundle.message("switch.applied", target.name))
     }
 
     private class PreviewDialog(
@@ -79,8 +80,8 @@ class SwitchProfileAction : AnAction(), DumbAware {
         private val label: (String) -> String,
     ) : DialogWrapper(project) {
         init {
-            title = "Trocar para '${target.name}'"
-            setOKButtonText(if (plan.canApply) "Aplicar" else "OK")
+            title = ProfilesBundle.message("preview.title", target.name)
+            setOKButtonText(if (plan.canApply) ProfilesBundle.message("preview.button.apply") else ProfilesBundle.message("preview.button.ok"))
             isOKActionEnabled = plan.canApply && !plan.isNoOp
             init()
         }
@@ -93,15 +94,17 @@ class SwitchProfileAction : AnAction(), DumbAware {
                 lines.sorted().forEach { sb.append("  - ").append(it).append('\n') }
                 sb.append('\n')
             }
-            section("Serão habilitados", plan.toEnable.map(label))
-            section("Serão desabilitados", plan.toDisable.map(label))
-            section("Mantidos por dependência", plan.keptBecauseDependency.map { k ->
-                label(k.pluginId) + "  <- requerido por " + k.requiredBy.joinToString { label(it) }
+            section(ProfilesBundle.message("preview.section.enable"), plan.toEnable.map(label))
+            section(ProfilesBundle.message("preview.section.disable"), plan.toDisable.map(label))
+            section(ProfilesBundle.message("preview.section.kept"), plan.keptBecauseDependency.map { k ->
+                label(k.pluginId) + ProfilesBundle.message("preview.required.by", k.requiredBy.joinToString { label(it) })
             })
-            section("Ignorados (não instalados)", plan.missingFromProfile.toList())
-            section("BLOQUEADO", plan.blocked.map { label(it.pluginId) + ": " + it.reason })
-            if (plan.isNoOp && plan.blocked.isEmpty()) sb.append("Nenhuma alteração necessária.\n")
-            else if (plan.canApply) sb.append("É necessário reiniciar a IDE após aplicar.\n")
+            section(ProfilesBundle.message("preview.section.missing"), plan.missingFromProfile.toList())
+            section(ProfilesBundle.message("preview.section.blocked"), plan.blocked.map {
+                label(it.pluginId) + ": " + ProfilesBundle.message("preview.blocked.missing.dependency", it.missingDependency)
+            })
+            if (plan.isNoOp && plan.blocked.isEmpty()) sb.append(ProfilesBundle.message("preview.noop") + "\n")
+            else if (plan.canApply) sb.append(ProfilesBundle.message("preview.restart.needed") + "\n")
             val area = JBTextArea(sb.toString()).apply { isEditable = false; rows = 20; columns = 70 }
             return JBScrollPane(area).apply { border = JBUI.Borders.empty() }
         }

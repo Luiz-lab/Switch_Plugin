@@ -20,7 +20,8 @@ class PluginGraph(nodes: Collection<PluginNode>) {
     operator fun get(id: String): PluginNode? = nodes[id]
 }
 
-data class Blocked(val pluginId: String, val reason: String)
+/** [pluginId] cannot be enabled because its required dependency [missingDependency] is not installed. */
+data class Blocked(val pluginId: String, val missingDependency: String)
 
 /** Plugin que seria desabilitado mas é mantido porque [requiredBy] (que permanece ativo) depende dele. */
 data class Kept(val pluginId: String, val requiredBy: Set<String>)
@@ -52,7 +53,7 @@ object ProfileResolver {
             val node = graph[id] ?: continue
             for (dep in node.dependencies) {
                 if (graph[dep] == null) {
-                    blocked += Blocked(id, "Dependência '$dep' não está instalada")
+                    blocked += Blocked(id, dep)
                 } else {
                     queue.addLast(dep)
                 }
