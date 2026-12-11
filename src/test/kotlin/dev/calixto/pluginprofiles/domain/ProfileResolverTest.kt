@@ -100,7 +100,7 @@ class ProfileResolverTest {
         val plan = ProfileResolver.resolve(a, listOf(a), g)
         assertFalse(plan.canApply)
         assertEquals("a1", plan.blocked.single().pluginId)
-        assertTrue(plan.blocked.single().reason.contains("ghost"))
+        assertTrue(plan.blocked.single().missingDependency.contains("ghost"))
     }
 
     @Test

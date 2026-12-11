@@ -1,11 +1,42 @@
 <idea-plugin>
     <id>dev.calixto.pluginprofiles</id>
     <name>Profiles Switcher</name>
-    <vendor>Calixto</vendor>
+    <!-- TODO(Root): add url="https://..." and email="..." to <vendor> once the vendor website/email are known (Marketplace requires a way to contact the vendor). -->
+    <vendor>Luiz Calixto</vendor>
+    <resource-bundle>messages.ProfilesBundle</resource-bundle>
     <description><![CDATA[
-        Group installed IDE extensions into named profiles (up to 5) and switch between them.
-        Switching enables the profile's extensions plus their required dependencies, disables the other
-        managed ones, and offers an IDE restart. Configure under Settings | Tools | Plugin Profiles.
+        <p>Group your installed IDE plugins into named <b>profiles</b> and switch between them to keep the IDE lean.
+        Pick the plugins you need for a kind of work (for example "Java", "Mobile" or "Writing"), switch profile, and
+        restart: only the plugins of that profile (plus what they depend on) stay enabled.</p>
+
+        <h3>How to use</h3>
+        <ol>
+            <li>Open <b>Settings | Tools | Plugin Profiles</b>, create up to 5 profiles and tick the plugins of each one.</li>
+            <li>Run <b>Tools | Switch Plugin Profile&hellip;</b> (or search for it with Find Action) and choose a profile.</li>
+            <li>Review the preview of what will be enabled, disabled or kept because of dependencies, then apply.</li>
+            <li>Restart the IDE when prompted.</li>
+        </ol>
+
+        <h3>Safety rules</h3>
+        <ul>
+            <li>Essential plugins and Profiles Switcher itself are never touched.</li>
+            <li>Only plugins that appear in at least one profile (the <i>managed scope</i>) are switched; every other plugin is left alone.</li>
+            <li>Required dependencies of the chosen profile are enabled automatically, and plugins that an active plugin still depends on are kept.
+                If a required dependency is not installed, the switch is blocked.</li>
+            <li>A preview is always shown before anything is applied.</li>
+            <li>A restart is required for the change to take effect.</li>
+            <li>A maximum of 5 profiles is supported.</li>
+            <li>If a switch is interrupted, the plugin offers to revert it on the next start.</li>
+        </ul>
+        <p>Enabling and disabling plugins is global to the IDE, not per project.</p>
+
+        <h3>Why internal API?</h3>
+        <p>The platform exposes no public API to list all installed plugins (including disabled ones) with their dependencies,
+        nor to enable or disable plugins persistently. This plugin therefore uses a few <code>@ApiStatus.Internal</code> classes
+        (<code>PluginManagerCore</code>, <code>PluginEnabler</code>, <code>ApplicationInfoEx</code>, <code>IdeaPluginDescriptorImpl</code>),
+        all isolated in a single file behind an interface, so they can be replaced quickly if a public API appears.</p>
+
+        <p>Source code and license (MIT): see the project repository.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
@@ -15,16 +46,15 @@
         <applicationConfigurable parentId="tools"
                                  instance="dev.calixto.pluginprofiles.ui.ProfilesConfigurable"
                                  id="dev.calixto.pluginprofiles.settings"
-                                 displayName="Plugin Profiles"/>
-        <notificationGroup id="Plugin Profiles" displayType="BALLOON"/>
+                                 bundle="messages.ProfilesBundle" key="configurable.name"/>
+        <notificationGroup id="Plugin Profiles" displayType="BALLOON"
+                           bundle="messages.ProfilesBundle" key="notification.group.name"/>
         <postStartupActivity implementation="dev.calixto.pluginprofiles.ui.PendingSwitchStartupActivity"/>
     </extensions>
 
     <actions>
         <action id="dev.calixto.pluginprofiles.SwitchProfile"
-                class="dev.calixto.pluginprofiles.ui.SwitchProfileAction"
-                text="Switch Plugin Profile…"
-                description="Alterna entre profiles de plugins">
+                class="dev.calixto.pluginprofiles.ui.SwitchProfileAction">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
     </actions>

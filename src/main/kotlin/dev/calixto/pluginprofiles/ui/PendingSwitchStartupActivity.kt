@@ -6,6 +6,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
+import dev.calixto.pluginprofiles.i18n.ProfilesBundle
 import dev.calixto.pluginprofiles.state.ProfilesService
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -16,23 +17,23 @@ class PendingSwitchStartupActivity : ProjectActivity {
         if (service.pendingSwitch == null || !shown.compareAndSet(false, true)) return
         val n = NotificationGroupManager.getInstance().getNotificationGroup("Plugin Profiles")
             .createNotification(
-                "Plugin Profiles",
-                "Uma troca de profile não foi concluída. Deseja reverter para o estado anterior?",
+                ProfilesBundle.message("dialog.title"),
+                ProfilesBundle.message("pending.message"),
                 NotificationType.WARNING,
             )
-        n.addAction(NotificationAction.createSimpleExpiring("Reverter (requer reinício)") {
+        n.addAction(NotificationAction.createSimpleExpiring(ProfilesBundle.message("pending.revert")) {
             if (service.rollback()) {
-                RestartPrompt.ask(project, "Troca de profile revertida.")
+                RestartPrompt.ask(project, ProfilesBundle.message("pending.rolled.back"))
             } else {
                 NotificationGroupManager.getInstance().getNotificationGroup("Plugin Profiles")
                     .createNotification(
-                        "Plugin Profiles",
-                        "Falha ao reverter a troca de profile. Verifique manualmente em Settings > Plugins.",
+                        ProfilesBundle.message("dialog.title"),
+                        ProfilesBundle.message("pending.rollback.failed"),
                         NotificationType.ERROR,
                     ).notify(project)
             }
         })
-        n.addAction(NotificationAction.createSimpleExpiring("Ignorar") { })
+        n.addAction(NotificationAction.createSimpleExpiring(ProfilesBundle.message("pending.ignore")) { })
         n.notify(project)
     }
 

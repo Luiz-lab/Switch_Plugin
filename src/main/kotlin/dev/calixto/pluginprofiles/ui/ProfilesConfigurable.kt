@@ -15,7 +15,10 @@ import dev.calixto.pluginprofiles.domain.MAX_PROFILES
 import dev.calixto.pluginprofiles.domain.Outcome
 import dev.calixto.pluginprofiles.domain.PluginNode
 import dev.calixto.pluginprofiles.domain.Profile
+import dev.calixto.pluginprofiles.domain.ProfileError
 import dev.calixto.pluginprofiles.domain.ProfileRules
+import dev.calixto.pluginprofiles.i18n.ProfilesBundle
+import dev.calixto.pluginprofiles.i18n.toMessage
 import dev.calixto.pluginprofiles.state.ProfilesService
 import java.awt.BorderLayout
 import java.awt.Component
@@ -57,12 +60,12 @@ class ProfilesConfigurable : Configurable {
         }
     }
     private val search = SearchTextField()
-    private val addButton = JButton("Adicionar")
-    private val renameButton = JButton("Renomear")
-    private val deleteButton = JButton("Excluir")
+    private val addButton = JButton(ProfilesBundle.message("settings.button.add"))
+    private val renameButton = JButton(ProfilesBundle.message("settings.button.rename"))
+    private val deleteButton = JButton(ProfilesBundle.message("settings.button.delete"))
     private var root: JPanel? = null
 
-    override fun getDisplayName(): String = "Plugin Profiles"
+    override fun getDisplayName(): String = ProfilesBundle.message("configurable.name")
 
     override fun createComponent(): JComponent {
         profileList.selectionMode = ListSelectionModel.SINGLE_SELECTION
@@ -72,7 +75,7 @@ class ProfilesConfigurable : Configurable {
             ): Component {
                 val p = value as Profile
                 val active = service.activeProfileId == p.id
-                return super.getListCellRendererComponent(list, p.name + if (active) "  (ativo)" else "", index, isSelected, cellHasFocus)
+                return super.getListCellRendererComponent(list, p.name + if (active) ProfilesBundle.message("settings.active.suffix") else "", index, isSelected, cellHasFocus)
             }
         }
         profileList.addMouseListener(object : MouseAdapter() {
@@ -107,7 +110,7 @@ class ProfilesConfigurable : Configurable {
 
         val buttons = JPanel(FlowLayout(FlowLayout.LEFT, 4, 4)).apply { add(addButton); add(renameButton); add(deleteButton) }
         val left = JPanel(BorderLayout()).apply {
-            add(JBLabel("Profiles (máx. $MAX_PROFILES)"), BorderLayout.NORTH)
+            add(JBLabel(ProfilesBundle.message("settings.profiles.label", MAX_PROFILES)), BorderLayout.NORTH)
             add(
                 ScrollPaneFactory.createScrollPane(profileList, true).apply {
                     horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
@@ -126,7 +129,7 @@ class ProfilesConfigurable : Configurable {
                 },
                 BorderLayout.CENTER,
             )
-            add(JBLabel("Essenciais e este plugin não podem ser alternados."), BorderLayout.SOUTH)
+            add(JBLabel(ProfilesBundle.message("settings.untouchable.hint")), BorderLayout.SOUTH)
         }
         root = JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
             add(left, BorderLayout.WEST)
@@ -141,23 +144,23 @@ class ProfilesConfigurable : Configurable {
     private fun updateButtons() {
         val can = ProfileRules.canAdd(working.size)
         addButton.isEnabled = can
-        addButton.toolTipText = if (can) null else ProfileRules.LIMIT_MESSAGE
+        addButton.toolTipText = if (can) null else ProfileError.LIMIT_REACHED.toMessage()
         renameButton.isEnabled = selected() != null
         deleteButton.isEnabled = selected() != null
     }
 
     private fun validator(excludeId: String?) = object : InputValidatorEx {
-        override fun getErrorText(inputString: String): String? = ProfileRules.validateName(inputString, working, excludeId)
+        override fun getErrorText(inputString: String): String? = ProfileRules.validateName(inputString, working, excludeId)?.toMessage()
         override fun checkInput(inputString: String): Boolean = getErrorText(inputString) == null
         override fun canClose(inputString: String): Boolean = checkInput(inputString)
     }
 
     private fun onAdd() {
         val name = Messages.showInputDialog(
-            root!!, "Nome do profile:", "Novo Profile", null, "", validator(null),
+            root!!, ProfilesBundle.message("settings.add.prompt"), ProfilesBundle.message("settings.add.title"), null, "", validator(null),
         ) ?: return
         when (val r = ProfileRules.add(working, UUID.randomUUID().toString(), name)) {
-            is Outcome.Failure -> Messages.showErrorDialog(root!!, r.message, "Plugin Profiles")
+            is Outcome.Failure -> Messages.showErrorDialog(root!!, r.error.toMessage(), ProfilesBundle.message("dialog.title"))
             is Outcome.Ok -> {
                 working = r.value.toMutableList()
                 reloadProfiles(working.last().id)
@@ -168,10 +171,10 @@ class ProfilesConfigurable : Configurable {
     private fun onRename() {
         val p = selected() ?: return
         val name = Messages.showInputDialog(
-            root!!, "Novo nome:", "Renomear Profile", null, p.name, validator(p.id),
+            root!!, ProfilesBundle.message("settings.rename.prompt"), ProfilesBundle.message("settings.rename.title"), null, p.name, validator(p.id),
         ) ?: return
         when (val r = ProfileRules.rename(working, p.id, name)) {
-            is Outcome.Failure -> Messages.showErrorDialog(root!!, r.message, "Plugin Profiles")
+            is Outcome.Failure -> Messages.showErrorDialog(root!!, r.error.toMessage(), ProfilesBundle.message("dialog.title"))
             is Outcome.Ok -> {
                 working = r.value.toMutableList()
                 reloadProfiles(p.id)
@@ -181,7 +184,7 @@ class ProfilesConfigurable : Configurable {
 
     private fun onDelete() {
         val p = selected() ?: return
-        if (Messages.showYesNoDialog(root!!, "Excluir o profile '${p.name}'?", "Excluir Profile", Messages.getQuestionIcon()) != Messages.YES) return
+        if (Messages.showYesNoDialog(root!!, ProfilesBundle.message("settings.delete.confirm", p.name), ProfilesBundle.message("settings.delete.title"), Messages.getQuestionIcon()) != Messages.YES) return
         working = ProfileRules.delete(working, p.id).toMutableList()
         reloadProfiles(null)
     }
@@ -222,10 +225,10 @@ class ProfilesConfigurable : Configurable {
         ): Component {
             val checked = selected()?.pluginIds?.contains(value.id) == true
             val tags = buildList {
-                if (value.bundled) add("bundled")
-                if (value.essential) add("essencial")
-                if (value.isSelf) add("este plugin")
-                if (value.implementationDetail) add("interno")
+                if (value.bundled) add(ProfilesBundle.message("settings.tag.bundled"))
+                if (value.essential) add(ProfilesBundle.message("settings.tag.essential"))
+                if (value.isSelf) add(ProfilesBundle.message("settings.tag.self"))
+                if (value.implementationDetail) add(ProfilesBundle.message("settings.tag.internal"))
             }
             box.text = "${value.name}  [${value.id}]" + if (tags.isEmpty()) "" else "  (${tags.joinToString(", ")})"
             box.isSelected = checked
